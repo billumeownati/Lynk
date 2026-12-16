@@ -49,24 +49,27 @@ io.on('connection', (socket) => {
         }
     };
 
-    socket.on('createRoom', ({ roomCode, username, passwordHash }) => {
+    // accessToken is derived in the browser from the room secret. It controls who may join and
+    // cannot be turned into the encryption key, which the server never receives.
+    const OUTDATED_PAGE = 'This page is out of date. Refresh and try again.';
+
+    socket.on('createRoom', ({ roomCode, username, accessToken, usesPassword }) => {
+        if (typeof accessToken !== 'string' || !accessToken) return socket.emit('roomError', OUTDATED_PAGE);
         if (rooms[roomCode]) return socket.emit('roomError', 'This room code is already active. Try again.');
         leaveCurrentRoom();
-        rooms[roomCode] = { passwordHash: passwordHash || null, users: [], activeScreenSharer: null, activeScreenStreamId: null };
+        rooms[roomCode] = { accessToken, hasPassword: Boolean(usesPassword), users: [], activeScreenSharer: null, activeScreenStreamId: null };
         joinRoomInternal(socket, roomCode, username);
     });
 
-    socket.on('joinRoom', ({ roomCode, username, passwordHash }) => {
-        if (!rooms[roomCode]) return socket.emit('roomError', 'No room found with this code.');
-        
-        // 1. Room HAS a password, but they got it wrong
-        if (rooms[roomCode].passwordHash && rooms[roomCode].passwordHash !== passwordHash) {
-            return socket.emit('roomError', 'Incorrect password for this room.');
-        }
-        
-        // 2. Room DOES NOT have a password, but they typed one anyway
-        if (!rooms[roomCode].passwordHash && passwordHash) {
-            return socket.emit('roomError', 'This room is not password protected. Leave the password field empty.');
+    socket.on('joinRoom', ({ roomCode, username, accessToken, usesPassword }) => {
+        if (typeof accessToken !== 'string') return socket.emit('roomError', OUTDATED_PAGE);
+        const room = rooms[roomCode];
+        if (!room) return socket.emit('roomError', 'No room found with this code.');
+
+        if (room.accessToken !== accessToken) {
+            if (room.hasPassword) return socket.emit('roomError', 'Incorrect password for this room.');
+            if (usesPassword) return socket.emit('roomError', 'This room is not password protected. Leave the password field empty.');
+            return socket.emit('roomError', 'This room needs its invite link. Ask someone inside to share it.');
         }
 
         leaveCurrentRoom();

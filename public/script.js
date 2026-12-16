@@ -73,7 +73,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentMode = 'join'; 
     let currentUsername = null;
     let currentRoom = null;
-    let encryptionKey = null; 
+    let roomKey = null;      // AES-GCM key for this room. Never leaves the browser.
+    let inviteKey = null;    // Set for rooms without a password; travels only in the invite link's #fragment.
     let isCodeVisible = false;
     let typingTimeout = null;
 
@@ -786,7 +787,61 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('format-italic').addEventListener('click', () => insertFormatting('*', '*'));
     document.getElementById('format-code').addEventListener('click', () => insertFormatting('`', '`'));
 
-    actionButton.addEventListener('click', () => {
+    // --- Encryption ---
+    const textEncoder = new TextEncoder();
+    const textDecoder = new TextDecoder();
+    const toBase64 = bytes => btoa(Array.from(bytes, b => String.fromCharCode(b)).join(''));
+    const fromBase64 = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
+    const toBase64Url = bytes => toBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+    // Turns the room secret (password, or the key from the invite link) into two independent values:
+    // the AES key, which stays here, and an access token the server compares to decide who may join.
+    async function deriveRoomKeys(secret, roomCode) {
+        const material = await crypto.subtle.importKey('raw', textEncoder.encode(secret), 'PBKDF2', false, ['deriveBits']);
+        const bits = new Uint8Array(await crypto.subtle.deriveBits(
+            { name: 'PBKDF2', hash: 'SHA-256', salt: textEncoder.encode(`lynk-v2:${roomCode}`), iterations: 600000 },
+            material, 512
+        ));
+        const key = await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
+        return { key, accessToken: toBase64Url(bits.slice(32)) };
+    }
+
+    async function encryptText(text) {
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const encrypted = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, roomKey, textEncoder.encode(text)));
+        const payload = new Uint8Array(iv.length + encrypted.length);
+        payload.set(iv);
+        payload.set(encrypted, iv.length);
+        return toBase64(payload);
+    }
+
+    async function decryptText(payload) {
+        const bytes = fromBase64(payload);
+        const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, roomKey, bytes.slice(12));
+        return textDecoder.decode(decrypted);
+    }
+
+    // An invite link is /chat?room=123456#k=<key>. Browsers never send the part after # to a server.
+    function readInviteLink(url) {
+        return {
+            room: (url.searchParams.get('room') || '').replace(/[^0-9]/g, ''),
+            key: new URLSearchParams(url.hash.slice(1)).get('k')
+        };
+    }
+    let invite = readInviteLink(new URL(window.location.href));
+
+    // Lets people paste a whole invite link into the code field (needed in the installed app).
+    roomInput.addEventListener('paste', (e) => {
+        let link;
+        try { link = new URL(e.clipboardData.getData('text').trim()); } catch { return; }
+        const pasted = readInviteLink(link);
+        if (!pasted.room) return;
+        e.preventDefault();
+        invite = pasted;
+        roomInput.value = pasted.room;
+    });
+
+    actionButton.addEventListener('click', async () => {
         if (!socket.connected) return showModal('Connecting to secure server...');
         let username = usernameInput.value.trim() || generateFunnyName();
         let password = passwordInput.value;
@@ -801,13 +856,25 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!requirePasswordCheck.checked) password = '';
         }
 
+        if (!window.crypto || !crypto.subtle) return showModal('Lynk needs HTTPS (or localhost) to encrypt messages.');
+
         actionButton.disabled = true;
         actionButton.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Securing...';
-        encryptionKey = password ? password : roomCode; 
-        let passwordHash = password ? CryptoJS.SHA256(password).toString() : null;
 
-        if (currentMode === 'create') socket.emit('createRoom', { roomCode, username, passwordHash });
-        else socket.emit('joinRoom', { roomCode, username, passwordHash });
+        const usesPassword = Boolean(password);
+        inviteKey = null;
+        if (!usesPassword) {
+            if (currentMode === 'create') inviteKey = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+            else if (invite.room === roomCode) inviteKey = invite.key;
+        }
+
+        // Without a secret there is nothing to derive; the server answers with what is missing.
+        const secret = password || inviteKey;
+        const keys = secret ? await deriveRoomKeys(secret, roomCode) : null;
+        roomKey = keys && keys.key;
+        const request = { roomCode, username, usesPassword, accessToken: keys ? keys.accessToken : '' };
+
+        socket.emit(currentMode === 'create' ? 'createRoom' : 'joinRoom', request);
 
         setTimeout(() => {
             if (actionButton.disabled && !setupArea.classList.contains('hidden')) {
@@ -953,17 +1020,17 @@ document.addEventListener('DOMContentLoaded', () => {
         messagesContainer.scrollTop = messagesContainer.scrollHeight;
     }
 
-    messageForm.addEventListener('submit', (e) => {
+    messageForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const msg = messageInput.value.trim();
         if (msg && currentRoom) {
+            messageInput.value = '';
             try {
-                const encryptedMsg = CryptoJS.AES.encrypt(msg, encryptionKey).toString();
-                socket.emit('chatMessage', encryptedMsg);
+                socket.emit('chatMessage', await encryptText(msg));
                 displayMessage('chat', currentUsername, msg, true);
-                messageInput.value = '';
-                socket.emit('typing', false); 
+                socket.emit('typing', false);
             } catch (err) {
+                messageInput.value = msg;
                 console.error("Encryption error:", err);
                 showModal("Failed to encrypt message.");
             }
@@ -971,7 +1038,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     shareButton.addEventListener('click', () => {
-        navigator.clipboard.writeText(`${window.location.origin}/chat?room=${currentRoom}`).then(() => {
+        const fragment = inviteKey ? `#k=${inviteKey}` : '';
+        navigator.clipboard.writeText(`${window.location.origin}/chat?room=${currentRoom}${fragment}`).then(() => {
             const old = shareButton.innerHTML;
             shareButton.innerHTML = '<i class="fa-solid fa-check text-green-500"></i>';
             setTimeout(() => shareButton.innerHTML = old, 2000);
@@ -991,33 +1059,31 @@ document.addEventListener('DOMContentLoaded', () => {
         setupArea.classList.add('hidden');
         chatArea.classList.remove('hidden');
         chatArea.classList.add('flex');
-        
+
+        if (inviteKey) displayMessage('system', null, 'Invite people with the share button. The code alone will not let them in.');
+
         setTimeout(() => messageInput.focus(), 100);
     });
 
-    socket.on('message', (data) => {
+    async function handleMessage(data) {
         if (data.type === 'system') {
             displayMessage('system', null, data.text);
         } else if (data.type === 'chat' && data.user !== currentUsername) {
             try {
-                const bytes = CryptoJS.AES.decrypt(data.text, encryptionKey);
-                const originalText = bytes.toString(CryptoJS.enc.Utf8);
-                if(!originalText) throw new Error('Decryption empty');
-                
-                displayMessage('chat', data.user, originalText);
+                displayMessage('chat', data.user, await decryptText(data.text));
                 if (!isMuted) popSound.play().catch(e => console.log("Audio blocked."));
             } catch (e) {
                 displayMessage('chat', data.user, "🔒 [Encrypted Message - Unreadable]");
             }
         }
+    }
+
+    // Decryption is asynchronous, so queue messages to keep them in the order they arrived.
+    let incoming = Promise.resolve();
+    socket.on('message', (data) => {
+        incoming = incoming.then(() => handleMessage(data)).catch(console.error);
     });
 
-    const urlParams = new URLSearchParams(window.location.search);
-    const roomFromUrl = urlParams.get('room');
-    if (roomFromUrl) {
-        roomInput.value = roomFromUrl.replace(/[^0-9]/g, ''); 
-        setMode('join');
-    } else {
-        setMode('join');
-    }
+    if (invite.room) roomInput.value = invite.room;
+    setMode('join');
 });

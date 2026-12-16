@@ -1,4 +1,5 @@
-const CACHE_NAME = 'lynk-cache-v1';
+// Bump the version when the cached files change in a way old copies must not survive.
+const CACHE_NAME = 'lynk-cache-v2';
 const urlsToCache = [
   '/',
   '/chat',
@@ -11,22 +12,25 @@ const urlsToCache = [
 
 // Install the service worker and cache assets
 self.addEventListener('install', event => {
+  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then(cache => cache.addAll(urlsToCache))
   );
 });
 
-// Serve cached content when offline or for faster loading
+// Drop caches left by earlier versions
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys()
+      .then(names => Promise.all(names.filter(name => name !== CACHE_NAME).map(name => caches.delete(name))))
+      .then(() => self.clients.claim())
+  );
+});
+
+// Network first, so security fixes reach returning users; the cache is only an offline fallback
 self.addEventListener('fetch', event => {
   event.respondWith(
-    caches.match(event.request)
-      .then(response => {
-        // Cache hit - return response
-        if (response) {
-          return response;
-        }
-        return fetch(event.request);
-      })
+    fetch(event.request).catch(() => caches.match(event.request))
   );
 });

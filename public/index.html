@@ -105,7 +105,7 @@
             
             // Redirect to the chat app route we made in server.js
             setTimeout(() => {
-                window.location.href = "/chat" + window.location.search; // preserves ?room=123456
+                window.location.href = "/chat" + window.location.search + window.location.hash; // preserves ?room=123456#k=...
             }, 800);
         }
 

@@ -28,7 +28,6 @@
             }
         }
     </script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Rubik+Dirt&display=swap');
@@ -192,7 +191,7 @@
                         <input type="text" id="username-input" placeholder="Display Name (Optional)" class="w-full px-5 py-4 bg-white/50 dark:bg-black/30 border border-white/40 dark:border-white/10 rounded-xl focus:ring-2 focus:ring-brand-500 outline-none transition-all shadow-inner font-medium placeholder-gray-500 dark:placeholder-gray-400 text-gray-900 dark:text-white backdrop-blur-sm">
                     </div>
                     <div id="room-input-container">
-                        <input type="text" id="room-input" inputmode="numeric" pattern="[0-9]*" placeholder="6-Digit Code" maxlength="6" oninput="this.value = this.value.replace(/[^0-9]/g, '')" class="w-full px-5 py-4 bg-white/50 dark:bg-black/30 border border-white/40 dark:border-white/10 rounded-xl text-xl tracking-[0.5em] placeholder:tracking-normal placeholder:text-base text-center font-mono focus:ring-2 focus:ring-brand-500 outline-none transition-all shadow-inner placeholder-gray-500 dark:placeholder-gray-400 text-gray-900 dark:text-white backdrop-blur-sm">
+                        <input type="text" id="room-input" inputmode="numeric" pattern="[0-9]*" placeholder="6-Digit Code or Invite Link" maxlength="6" oninput="this.value = this.value.replace(/[^0-9]/g, '')" class="w-full px-5 py-4 bg-white/50 dark:bg-black/30 border border-white/40 dark:border-white/10 rounded-xl text-xl tracking-[0.5em] placeholder:tracking-normal placeholder:text-base text-center font-mono focus:ring-2 focus:ring-brand-500 outline-none transition-all shadow-inner placeholder-gray-500 dark:placeholder-gray-400 text-gray-900 dark:text-white backdrop-blur-sm">
                     </div>
                     <div id="create-room-ui" class="hidden">
                         <div class="flex items-center p-4 bg-white/40 dark:bg-black/30 rounded-xl border border-white/40 dark:border-white/10 mb-2 backdrop-blur-sm shadow-inner">
@@ -228,7 +227,7 @@
                             <button id="toggle-sidebar-btn" class="md:hidden bg-white/50 dark:bg-black/40 border border-white/30 dark:border-white/10 text-brand-600 dark:text-brand-400 px-3 py-1.5 rounded-lg text-sm font-bold shadow-sm backdrop-blur-sm active:scale-95 transition-transform">
                                 <i class="fa-solid fa-users"></i>
                             </button>
-                            <button id="share-button" class="bg-white/50 dark:bg-black/40 border border-white/30 dark:border-white/10 text-gray-700 dark:text-gray-200 px-3 py-1.5 rounded-lg text-sm font-bold shadow-sm backdrop-blur-sm active:scale-95 transition-all hover:bg-white/70 dark:hover:bg-black/60">
+                            <button id="share-button" title="Copy invite link" class="bg-white/50 dark:bg-black/40 border border-white/30 dark:border-white/10 text-gray-700 dark:text-gray-200 px-3 py-1.5 rounded-lg text-sm font-bold shadow-sm backdrop-blur-sm active:scale-95 transition-all hover:bg-white/70 dark:hover:bg-black/60">
                                 <i class="fa-solid fa-share-nodes"></i>
                             </button>
                             <button id="leave-button" class="bg-red-500/20 dark:bg-red-900/40 border border-red-500/30 text-red-600 dark:text-red-400 px-3 py-1.5 rounded-lg text-sm font-bold shadow-sm backdrop-blur-sm active:scale-95 transition-all hover:bg-red-500/30 dark:hover:bg-red-900/60">

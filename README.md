@@ -7,7 +7,7 @@ Lynk is an open-source, ephemeral communication platform. It features end-to-end
 
 ## Features
 
-* **End-to-End Encrypted Chat:** Text messages are encrypted client-side using AES (`crypto-js`). The encryption key is either the room code or a custom password. Keys never touch the server.
+* **End-to-End Encrypted Chat:** Text messages are encrypted in the browser with AES-256-GCM. The key comes from a custom password, or from a random key carried in the invite link. Keys never touch the server. See [How encryption works](#how-encryption-works).
 * **Peer-to-Peer Voice & Video Chat:** WebRTC mesh networking for direct, low-latency audio and video communication. Includes dynamic tiled video grids, pinning to focus on specific users, and local mute/deafen controls.
 * **Live Screen Sharing:** Native display capture integrated directly into the WebRTC stream. Includes resolution quality selection, a floating mini-player UI, and full-screen support.
 * **Hardware Management:** Built-in settings modal to hot-swap cameras, microphones, and speaker outputs on the fly. 
@@ -20,7 +20,24 @@ Lynk is an open-source, ephemeral communication platform. It features end-to-end
 * **Backend:** Node.js, Express, Socket.io
 * **Frontend:** Vanilla JS, HTML5, Tailwind CSS
 * **Protocols:** WebRTC (Voice/Video), WebSocket (Signaling/Text)
-* **Security:** Crypto.js (AES-256)
+* **Security:** Web Crypto API (AES-256-GCM, PBKDF2-SHA-256)
+
+## How encryption works
+
+Every room has a secret that stays in the browser:
+
+* **Rooms without a password:** the creator's browser generates a random 256-bit key and puts it in the invite link after the `#` (`/chat?room=123456#k=...`). Browsers never send that part of a URL to a server. Joining needs the whole link (open it, or paste it into the code field); the 6-digit code alone is not enough.
+* **Password-protected rooms:** the secret is the password. Join with the code and the password.
+
+The browser runs the secret through PBKDF2 (600,000 iterations) to get two separate values: the AES key, which it keeps, and an access token, which it sends to the server so the server can turn away anyone without the secret.
+
+### What this does not protect
+
+* **Weak passwords.** Whoever runs the server can try password guesses against the access token or the ciphertext. A long, unique password makes that impractical; a short or common one does not. Invite-link rooms are not guessable this way.
+* **Metadata.** The server sees room codes, usernames, who is connected and when, typing indicators and message sizes.
+* **A malicious server or script.** The server delivers the app's JavaScript, and the page loads some libraries from public CDNs. Anyone who can change that code can read the key. You are trusting whoever hosts the instance.
+* **The invite link itself.** Anyone who gets the link can join and read, so share it only over a channel you trust.
+* **Calls.** Voice, video and screen share use WebRTC's built-in transport encryption (a TURN relay may carry the packets but cannot read them). Call setup goes through the server, which is trusted not to tamper with it.
 
 ## Getting Started
 

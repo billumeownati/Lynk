@@ -708,6 +708,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const generateFunnyName = () => `${["Sneaky", "Grumpy", "Happy", "Sleepy", "Clumsy"][Math.floor(Math.random()*5)]} ${["Potato", "Ninja", "Panda", "Unicorn", "Goblin"][Math.floor(Math.random()*5)]}`;
 
+    // Usernames come from other people. Escape them before they go into innerHTML, or a name
+    // could run script here and read this room's key.
+    function escapeHtml(value) {
+        return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    }
+
     function showModal(message) {
         modalMessage.textContent = message;
         globalModal.classList.remove('hidden');
@@ -825,12 +831,12 @@ document.addEventListener('DOMContentLoaded', () => {
             let badgeHtml = `
                 <li class="flex items-center gap-3 p-2.5 rounded-xl border ${isMe ? 'bg-brand-50/30 dark:bg-brand-900/20 border-brand-200 dark:border-brand-800' : 'bg-white/30 dark:bg-black/20 border-white/30 dark:border-white/5'}">
                     <div class="relative flex items-center justify-center w-8 h-8 rounded-full bg-gradient-to-br from-brand-500 to-pink-500 text-white text-sm font-bold shadow-sm shrink-0">
-                        ${u.username.charAt(0).toUpperCase()}
+                        ${escapeHtml(String(u.username).charAt(0).toUpperCase())}
                         <span class="absolute bottom-0 right-0 w-2.5 h-2.5 bg-green-500 border-2 border-white dark:border-gray-900 rounded-full"></span>
                     </div>
                     <div class="flex flex-col overflow-hidden w-full">
                         <div class="flex justify-between items-center w-full">
-                            <span class="text-sm font-bold text-gray-800 dark:text-gray-200 truncate">${u.username}</span>
+                            <span class="text-sm font-bold text-gray-800 dark:text-gray-200 truncate">${escapeHtml(u.username)}</span>
                             ${u.inVC ? (u.micMuted ? '<i class="fa-solid fa-microphone-slash text-red-500 text-xs"></i>' : '<i class="fa-solid fa-microphone text-green-500 text-xs"></i>') : ''}
                         </div>
                         ${isMe ? `<span class="text-[10px] text-brand-500 font-bold uppercase tracking-wider leading-none mt-1">You</span>` : ''}
@@ -859,14 +865,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     
                     const avatar = document.createElement('img');
                     avatar.id = `avatar-cam-${u.id}`;
-                    avatar.src = `https://api.dicebear.com/7.x/bottts/svg?seed=${u.username}`;
+                    avatar.src = `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(u.username)}`;
                     avatar.className = 'w-20 h-20 rounded-full object-cover shadow-md ' + (u.camOn ? 'hidden' : '');
                     
                     const label = document.createElement('div');
                     label.id = `label-cam-${u.id}`;
                     label.className = 'absolute bottom-2 left-2 bg-black/60 text-white text-xs px-2 py-1 rounded backdrop-blur-sm flex items-center gap-1.5 z-10';
-                    label.innerHTML = `<span>${u.username}</span> <i class="fa-solid ${u.micMuted ? 'fa-microphone-slash text-red-500' : 'fa-microphone text-green-500'}"></i>`;
-                    
+                    label.innerHTML = `<span>${escapeHtml(u.username)}</span> <i class="fa-solid ${u.micMuted ? 'fa-microphone-slash text-red-500' : 'fa-microphone text-green-500'}"></i>`;
+
                     const pinBtn = document.createElement('button');
                     pinBtn.className = 'pin-btn absolute top-2 right-2 bg-black/60 hover:bg-black/80 text-white w-8 h-8 flex items-center justify-center rounded-lg opacity-0 group-hover:opacity-100 transition-opacity z-10';
                     pinBtn.innerHTML = '<i class="fa-solid fa-expand text-xs"></i>';
@@ -883,7 +889,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const label = document.getElementById(`label-cam-${u.id}`);
                     if (video) video.classList.toggle('hidden', !u.camOn);
                     if (avatar) avatar.classList.toggle('hidden', u.camOn);
-                    if (label) label.innerHTML = `<span>${u.username}</span> <i class="fa-solid ${u.micMuted ? 'fa-microphone-slash text-red-500' : 'fa-microphone text-green-500'}"></i>`;
+                    if (label) label.innerHTML = `<span>${escapeHtml(u.username)}</span> <i class="fa-solid ${u.micMuted ? 'fa-microphone-slash text-red-500' : 'fa-microphone text-green-500'}"></i>`;
                 }
             } else {
                 usersList.innerHTML += badgeHtml;
@@ -923,7 +929,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (type === 'system') {
             wrapper.className = 'flex flex-col items-center w-full my-3';
-            wrapper.innerHTML = `<span class="bg-gray-100/80 dark:bg-gray-700/80 backdrop-blur-sm text-gray-500 dark:text-gray-300 text-[10px] sm:text-[11px] uppercase tracking-wider py-1.5 px-4 rounded-full font-bold shadow-sm"><i class="fa-solid fa-shield-halved mr-1 text-brand-500"></i> ${text}</span>`;
+            wrapper.innerHTML = `<span class="bg-gray-100/80 dark:bg-gray-700/80 backdrop-blur-sm text-gray-500 dark:text-gray-300 text-[10px] sm:text-[11px] uppercase tracking-wider py-1.5 px-4 rounded-full font-bold shadow-sm"><i class="fa-solid fa-shield-halved mr-1 text-brand-500"></i> ${escapeHtml(text)}</span>`;
         } else {
             const bubble = document.createElement('div');
             bubble.className = `max-w-[85%] sm:max-w-[75%] rounded-2xl px-4 py-2.5 shadow-md text-base sm:text-lg leading-relaxed ${
